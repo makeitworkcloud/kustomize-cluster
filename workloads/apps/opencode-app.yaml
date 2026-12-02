@@ -12,6 +12,10 @@ spec:
     - chart: opencode-server
       repoURL: ghcr.io/makeitworkcloud/charts
       targetRevision: 0.5.11
+      helm:
+        valuesObject:
+          ergo:
+            enabled: true
     - chart: agent-pipe-uploader
       repoURL: ghcr.io/makeitworkcloud/charts
       targetRevision: 0.2.0
