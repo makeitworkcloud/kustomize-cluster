@@ -65,6 +65,64 @@ jobs:
           print(f"OK: all kustomization references resolve across {len(files)} kustomizations")
           EOF
 
+      - name: Verify rendered arc-code runner access
+        run: |
+          python - <<'EOF'
+          import re, subprocess, yaml
+          from pathlib import Path
+
+          try:
+              app = yaml.safe_load(Path('workloads/arc/arc-code-application.yaml').read_text())['spec']
+              source = app['source']
+              helm = source['helm']
+              namespace = app['destination']['namespace']
+              if ('sources' in app or set(source) != {'repoURL', 'chart', 'targetRevision', 'helm'}
+                      or set(helm) != {'releaseName', 'valuesObject'}
+                      or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', source['targetRevision'])):
+                  raise ValueError()
+              rendered = subprocess.run(
+                  ['helm', 'template', helm['releaseName'], f"oci://{source['repoURL']}/{source['chart']}",
+                   '--version', source['targetRevision'], '--namespace', namespace, '--values', '-'],
+                  input=yaml.safe_dump(helm['valuesObject']), text=True,
+                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+              ).stdout
+              docs = [doc for doc in yaml.safe_load_all(rendered) if doc]
+              (scale_set,) = (doc for doc in docs if doc['kind'] == 'AutoscalingRunnerSet')
+              pod = scale_set['spec']['template']['spec']
+              (runner,) = pod['containers']
+              account = pod['serviceAccountName']
+              runner_namespace = scale_set['metadata'].get('namespace') or namespace
+              runner_user = f'system:serviceaccount:{runner_namespace}:{account}'
+              runner_groups = {'system:authenticated', 'system:serviceaccounts',
+                               f'system:serviceaccounts:{runner_namespace}'}
+
+              def grants_runner_access(binding, subject):
+                  kind, name = subject['kind'], subject['name']
+                  if kind == 'ServiceAccount':
+                      default_ns = binding['metadata'].get('namespace') or namespace
+                      if binding['kind'] == 'ClusterRoleBinding':
+                          default_ns = runner_namespace
+                      return name == account and (subject.get('namespace') or default_ns) == runner_namespace
+                  return (kind == 'User' and name == runner_user
+                          or kind == 'Group' and name in runner_groups)
+
+              if (pod.get('automountServiceAccountToken') is not False or pod.get('volumes')
+                      or pod.get('initContainers') or pod.get('ephemeralContainers')
+                      or runner.get('name') != 'runner' or runner.get('env') or runner.get('envFrom')
+                      or runner.get('volumeMounts') or runner.get('volumeDevices')):
+                  raise SystemExit('arc-code rendered runner must disable token automount and have no injected configuration')
+              if (not any(doc['kind'] == 'ServiceAccount' and doc['metadata']['name'] == account
+                          and (doc['metadata'].get('namespace') or namespace) == runner_namespace
+                          for doc in docs)
+                      or any(grants_runner_access(doc, subject)
+                             for doc in docs if doc['kind'] in ('RoleBinding', 'ClusterRoleBinding')
+                             for subject in doc.get('subjects', []))):
+                  raise SystemExit('arc-code runner must use a chart-created service account without chart-granted RBAC')
+          except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, subprocess.CalledProcessError):
+              raise SystemExit('Could not render and inspect the pinned arc-code Application') from None
+          print('OK: rendered arc-code pod template and RBAC meet the preflight boundary')
+          EOF
+
       - name: Validate OpenCode dashboard and auth-boundary probes
         run: |
           python - <<'EOF'

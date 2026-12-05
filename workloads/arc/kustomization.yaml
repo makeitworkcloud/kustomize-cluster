@@ -5,6 +5,7 @@ resources:
   - namespace.yaml
   - runner-rbac.yaml
   - arc-tf-application.yaml
+  - arc-code-application.yaml
   - metrics-monitoring.yaml
 generators:
   - ksops-arc-secrets.yaml

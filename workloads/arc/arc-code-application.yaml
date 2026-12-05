@@ -1,0 +1,68 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-code
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: arc-runners
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    chart: gha-runner-scale-set
+    repoURL: ghcr.io/actions/actions-runner-controller-charts
+    targetRevision: 0.14.2
+    helm:
+      releaseName: arc-code
+      valuesObject:
+        runnerScaleSetName: arc-code
+        runnerGroup: arc-code
+        controllerServiceAccount:
+          name: arc-gha-rs-controller
+          namespace: arc-systems
+        githubConfigSecret: arc-runner-github-token
+        githubConfigUrl: https://github.com/makeitworkcloud
+        minRunners: 1
+        maxRunners: 1
+        resourceMeta:
+          autoscalingListener:
+            annotations:
+              argocd.argoproj.io/compare-options: IgnoreExtraneous
+          listenerRole:
+            annotations:
+              argocd.argoproj.io/compare-options: IgnoreExtraneous
+          listenerRoleBinding:
+            annotations:
+              argocd.argoproj.io/compare-options: IgnoreExtraneous
+        template:
+          spec:
+            automountServiceAccountToken: false
+            nodeSelector:
+              kubernetes.io/arch: amd64
+            containers:
+              - name: runner
+                image: ghcr.io/makeitworkcloud/arc-code@sha256:1a3825c6198b6e7862f92f915e079ffd337fff82daef6764c6cb7d9f7e01c2cc
+                command: ["/home/runner/run.sh"]
+                resources:
+                  requests:
+                    cpu: 100m
+                    memory: 256Mi
+                  limits:
+                    cpu: 500m
+                    memory: 512Mi
+  ignoreDifferences:
+    - group: actions.github.com
+      kind: AutoscalingRunnerSet
+      jsonPointers:
+        - /metadata/annotations
+        - /spec/template/metadata/annotations
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
