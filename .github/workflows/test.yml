@@ -68,7 +68,7 @@ jobs:
       - name: Verify rendered arc-code runner access
         run: |
           python - <<'EOF'
-          import re, subprocess, yaml
+          import re, subprocess, tempfile, yaml
           from pathlib import Path
 
           try:
@@ -108,9 +108,13 @@ jobs:
 
               if (pod.get('automountServiceAccountToken') is not False or pod.get('volumes')
                       or pod.get('initContainers') or pod.get('ephemeralContainers')
-                      or runner.get('name') != 'runner' or runner.get('env') or runner.get('envFrom')
+                      or runner.get('name') != 'runner' or runner.get('envFrom')
                       or runner.get('volumeMounts') or runner.get('volumeDevices')):
-                  raise SystemExit('arc-code rendered runner must disable token automount and have no injected configuration')
+                  raise SystemExit('arc-code rendered runner must disable token automount and have no injected mounts')
+              if runner.get('env') != [{
+                      'name': 'OPENCODE_PASSWORD', 'valueFrom': {'secretKeyRef': {
+                          'name': 'opencode-server-auth', 'key': 'password'}}}]:
+                  raise SystemExit('arc-code must receive only the required OpenCode password reference')
               if (not any(doc['kind'] == 'ServiceAccount' and doc['metadata']['name'] == account
                           and (doc['metadata'].get('namespace') or namespace) == runner_namespace
                           for doc in docs)
@@ -120,7 +124,44 @@ jobs:
                   raise SystemExit('arc-code runner must use a chart-created service account without chart-granted RBAC')
           except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, subprocess.CalledProcessError):
               raise SystemExit('Could not render and inspect the pinned arc-code Application') from None
-          print('OK: rendered arc-code pod template and RBAC meet the preflight boundary')
+          try:
+              arc = Path('workloads/arc')
+              overlay = yaml.safe_load((arc / 'kustomization.yaml').read_text())
+              auth_source = Path('workloads/opencode/opencode-server-auth-secret.yaml').resolve()
+              refs = [arc / path for generator in overlay.get('generators', [])
+                      for path in yaml.safe_load((arc / generator).read_text()).get('files', [])]
+              if sum(path.resolve() == auth_source for path in refs) != 1:
+                  raise ValueError()
+              encrypted = yaml.safe_load(auth_source.read_text())
+              (key_field,) = (field for field in ('data', 'stringData') if field in encrypted)
+              if (encrypted['apiVersion'] != 'v1' or encrypted['kind'] != 'Secret'
+                      or encrypted['metadata']['name'] != 'opencode-server-auth'
+                      or encrypted['metadata']['namespace'] != 'opencode'
+                      or encrypted.get('type', 'Opaque') != 'Opaque'
+                      or set(encrypted[key_field]) != {'password'}
+                      or not encrypted[key_field]['password'].startswith('ENC[') or not encrypted.get('sops')):
+                  raise ValueError()
+              fixture = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {
+                  'name': 'opencode-server-auth', 'namespace': 'opencode'}, key_field: {'password': 'Zml4dHVyZQ=='}}
+              control = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {
+                  'name': 'arc-runner-github-token', 'namespace': 'arc-runners'}}
+              with tempfile.TemporaryDirectory() as tmp:
+                  root = Path(tmp)
+                  (root / 'secrets.yaml').write_text(yaml.safe_dump_all([fixture, control]))
+                  (root / 'kustomization.yaml').write_text(yaml.safe_dump({
+                      'apiVersion': overlay['apiVersion'], 'kind': overlay['kind'],
+                      'resources': ['secrets.yaml'], 'patches': overlay.get('patches', [])}))
+                  output = subprocess.run(['kustomize', 'build', tmp], text=True,
+                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout
+                  (mirrored, untouched) = sorted(
+                      (doc for doc in yaml.safe_load_all(output) if doc),
+                      key=lambda doc: doc['metadata']['name'], reverse=True)
+              fixture['metadata']['namespace'] = runner_namespace
+              if mirrored != fixture or untouched != control:
+                  raise ValueError()
+          except (AttributeError, OSError, ValueError, TypeError, KeyError, yaml.YAMLError, subprocess.CalledProcessError):
+              raise SystemExit('Could not validate the shared OpenCode Secret source and ARC overlay fixture') from None
+          print('OK: rendered arc-code pod, shared Secret fixture and RBAC meet the runner boundary')
           EOF
 
       - name: Validate OpenCode dashboard and auth-boundary probes

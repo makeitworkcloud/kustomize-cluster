@@ -81,6 +81,13 @@ Do not put the password in shell history, kubeconfig, or a committed OpenCode
 configuration file. After rotating the encrypted Secret, restart the Deployment
 so its environment is refreshed.
 
+The `arc-code` runner uses the same SOPS source. The ARC parent renders a
+namespaced copy for the runner pod; do not edit a live copy or seed a second
+password. During rotation, let both the OpenCode and ARC Applications reconcile
+the changed source. Verify OpenCode and a fresh ARC runner use the new value
+before resuming reviewer jobs; existing runner pods do not refresh environment
+variables on Secret updates.
+
 ### kubectl access
 
 Normal access connects directly to `https://api.makeitwork.cloud`. Cloudflare

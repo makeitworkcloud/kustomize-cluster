@@ -9,3 +9,13 @@ resources:
   - metrics-monitoring.yaml
 generators:
   - ksops-arc-secrets.yaml
+patches:
+  - target:
+      version: v1
+      kind: Secret
+      name: opencode-server-auth
+      namespace: opencode
+    patch: |-
+      - op: replace
+        path: /metadata/namespace
+        value: arc-runners
