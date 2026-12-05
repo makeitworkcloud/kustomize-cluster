@@ -11,7 +11,7 @@ spec:
   sources:
     - chart: opencode-server
       repoURL: ghcr.io/makeitworkcloud/charts
-      targetRevision: 0.5.11
+      targetRevision: 0.5.12
       helm:
         valuesObject:
           ergo:
