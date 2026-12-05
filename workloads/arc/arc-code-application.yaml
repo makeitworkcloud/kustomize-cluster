@@ -47,6 +47,12 @@ spec:
               - name: runner
                 image: ghcr.io/makeitworkcloud/arc-code@sha256:1a3825c6198b6e7862f92f915e079ffd337fff82daef6764c6cb7d9f7e01c2cc
                 command: ["/home/runner/run.sh"]
+                env:
+                  - name: OPENCODE_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: opencode-server-auth
+                        key: password
                 resources:
                   requests:
                     cpu: 100m
