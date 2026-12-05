@@ -18,7 +18,7 @@ spec:
             enabled: true
     - chart: agent-pipe-uploader
       repoURL: ghcr.io/makeitworkcloud/charts
-      targetRevision: 0.2.0
+      targetRevision: 0.2.1
     - repoURL: https://github.com/makeitworkcloud/kustomize-cluster.git
       path: workloads/opencode
       targetRevision: main
