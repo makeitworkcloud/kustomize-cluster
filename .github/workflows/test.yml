@@ -1012,7 +1012,11 @@ jobs:
                   chart = next(s for s in app["spec"]["sources"] if s.get("chart") == "opencode-server")
                   selector = next(e["value"] for e in DEPLOYMENT["spec"]["template"]["spec"]["containers"][0]["env"]
                                   if e["name"] == "OPENCODE_API_VERSION")
-                  self.assertEqual((chart["targetRevision"], selector), ("0.5.17", "2"))
+                  revision = chart["targetRevision"]
+                  self.assertRegex(revision, r"\A[0-9]+\.[0-9]+\.[0-9]+\Z")
+                  self.assertGreaterEqual(tuple(map(int, revision.split("."))), (0, 5, 0),
+                                          "OpenCode v2 metrics require chart 0.5.0 or later")
+                  self.assertEqual(selector, "2")
                   self.assertIs(chart["helm"]["valuesObject"]["ergo"]["enabled"], True)
               def test_dashboard_gates_uid_and_panel17_restored(self):
                   document = yaml.safe_load(
