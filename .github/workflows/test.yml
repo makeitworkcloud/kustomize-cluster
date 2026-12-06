@@ -65,6 +65,30 @@ jobs:
           print(f"OK: all kustomization references resolve across {len(files)} kustomizations")
           EOF
 
+      - name: Verify OpenCode can start without the legacy OpenAI Secret
+        run: |
+          python - <<'EOF'
+          import subprocess, yaml
+          from pathlib import Path
+
+          generator = yaml.safe_load(Path("workloads/opencode/ksops-opencode-secrets.yaml").read_text())
+          if "opencode-openai-secret.yaml" in generator["files"]:
+              raise SystemExit(0)
+          app = yaml.safe_load(Path("workloads/apps/opencode-app.yaml").read_text())["spec"]
+          (source,) = (item for item in app["sources"] if item.get("chart") == "opencode-server")
+          result = subprocess.run(
+              ["helm", "template", "opencode", f"oci://{source['repoURL']}/{source['chart']}",
+               "--version", source["targetRevision"], "--namespace", app["destination"]["namespace"], "--values", "-"],
+              input=yaml.safe_dump(source.get("helm", {}).get("valuesObject", {})),
+              text=True, capture_output=True,
+          )
+          if result.returncode:
+              raise SystemExit("Could not render the pinned OpenCode chart; keep the legacy Secret until the new chart is available")
+          if any(ref in result.stdout for ref in ("opencode-openai-auth", "seed-openai-auth")):
+              raise SystemExit("The pinned OpenCode chart still requires the legacy Secret; deploy the seed-free chart first")
+          print("OK: the pinned OpenCode chart does not reference the legacy OpenAI Secret")
+          EOF
+
       - name: Verify rendered arc-code runner access
         run: |
           python - <<'EOF'

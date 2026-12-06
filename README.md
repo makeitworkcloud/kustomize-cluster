@@ -81,6 +81,13 @@ Do not put the password in shell history, kubeconfig, or a committed OpenCode
 configuration file. After rotating the encrypted Secret, restart the Deployment
 so its environment is refreshed.
 
+For OpenAI provider access, run `/connect` while attached to the shared server
+and select **OpenAI → Sign in with ChatGPT**. Repeat this if the provider grant
+is invalidated or the OpenCode home PVC is replaced. Remove the legacy OAuth
+seed Secret only after a replacement pod on chart `0.5.18` or later can handle
+an OpenAI request without running `/connect` again. Do not roll back to a
+chart that requires the seed without restoring its Secret first.
+
 The `arc-code` runner uses the same SOPS source. The ARC parent renders a
 namespaced copy for the runner pod; do not edit a live copy or seed a second
 password. During rotation, let both the OpenCode and ARC Applications reconcile
