@@ -1,0 +1,17 @@
+name: Factory PR review
+
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: makeitworkcloud/shared-workflows/.github/workflows/factory-pr-review.yml@main
+    with:
+      ci_workflow_path: .github/workflows/test.yml
