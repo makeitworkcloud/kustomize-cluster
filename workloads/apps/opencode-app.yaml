@@ -14,6 +14,8 @@ spec:
       targetRevision: 0.5.24
       helm:
         valuesObject:
+          deepseek:
+            enabled: true
           ergo:
             enabled: true
     - chart: agent-pipe-uploader
