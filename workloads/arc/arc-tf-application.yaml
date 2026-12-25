@@ -120,7 +120,7 @@ spec:
             automountServiceAccountToken: true
             containers:
               - name: runner
-                image: ghcr.io/makeitworkcloud/tfroot-runner:latest
+                image: ghcr.io/makeitworkcloud/tfroot-runner@sha256:3f2a0e2107f7b002214af0d3bb69918bba08321196f0d3f8b19c3408a5cf97ec
                 command: ["/home/runner/run.sh"]
   # The gha-runner-scale-set controller propagates hash annotations into
   # AutoscalingRunnerSet metadata and spec.template.metadata; ignore only those
