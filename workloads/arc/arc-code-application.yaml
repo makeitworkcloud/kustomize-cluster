@@ -45,7 +45,7 @@ spec:
               kubernetes.io/arch: amd64
             containers:
               - name: runner
-                image: ghcr.io/makeitworkcloud/arc-code@sha256:1a3825c6198b6e7862f92f915e079ffd337fff82daef6764c6cb7d9f7e01c2cc
+                image: ghcr.io/makeitworkcloud/arc-code@sha256:2cdb97a44872491c2d647c07653b9c68f07a5789f05925c103fdcf31969bd6ce
                 command: ["/home/runner/run.sh"]
                 env:
                   - name: OPENCODE_PASSWORD
